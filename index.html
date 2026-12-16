@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>拍照輔助｜濾鏡與構圖</title>
+<style>
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;padding:0;height:100%;overflow:hidden}
+  body{font-family:"Microsoft JhengHei","PingFang TC","Noto Sans TC",sans-serif;background:#111;color:#fff;display:flex;flex-direction:column;height:100dvh}
+  header{padding:8px 14px calc(6px);display:flex;align-items:center;gap:10px;background:#181818;flex:0 0 auto}
+  header h1{font-size:17px;margin:0;font-weight:700}
+  header span{font-size:12px;color:#aaa}
+  /* ---------- stage ---------- */
+  #stage{position:relative;flex:1 1 auto;min-height:0;background:#000;overflow:hidden}
+  #video,#photo{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:none}
+  #video.mirror{transform:scaleX(-1)}
+  #tint{position:absolute;inset:0;pointer-events:none;mix-blend-mode:soft-light;opacity:0}
+  #vignette{position:absolute;inset:0;pointer-events:none;opacity:0;background:radial-gradient(ellipse at center,transparent 55%,rgba(0,0,0,.55) 100%)}
+  #guides{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+  #guides line{stroke:rgba(255,255,255,.55);stroke-width:.35;stroke-dasharray:1.6 1.2}
+  #guides .horizon{stroke:rgba(255,214,64,.95);stroke-width:.6;stroke-dasharray:none}
+  #marker{position:absolute;pointer-events:none;transition:all .35s ease;display:none}
+  #marker svg{width:100%;height:100%;display:block;overflow:visible}
+  #marker .sil{fill:rgba(255,255,255,.10);stroke:rgba(255,255,255,.9);stroke-width:2.2;stroke-dasharray:7 5;stroke-linejoin:round}
+  #marker .box{fill:rgba(255,255,255,.06);stroke:rgba(255,214,64,.95);stroke-width:2.4;stroke-dasharray:9 6}
+  #marker .tag{position:absolute;left:50%;transform:translateX(-50%);bottom:-26px;white-space:nowrap;background:rgba(0,0,0,.55);color:#fff;font-size:12px;padding:2px 9px;border-radius:999px}
+  /* start panel */
+  #startPanel{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center;background:radial-gradient(ellipse at 50% 35%,#2b3a4a,#111 75%)}
+  #startPanel .cam{font-size:56px;line-height:1}
+  #startPanel h2{margin:0;font-size:22px}
+  #startPanel p{margin:0;color:#ccc;font-size:14px;line-height:1.7;max-width:340px}
+  .bigBtn{min-height:54px;padding:12px 30px;border:0;border-radius:999px;font-size:17px;font-weight:700;cursor:pointer;background:#2f7cf6;color:#fff}
+  .bigBtn.secondary{background:#333;color:#fff;border:1px solid #555}
+  #errMsg{display:none;max-width:360px;background:rgba(200,40,40,.18);border:1px solid rgba(255,120,120,.6);color:#ffd7d7;border-radius:12px;padding:12px 14px;font-size:13.5px;line-height:1.7;text-align:left}
+  /* ---------- controls ---------- */
+  #controls{flex:0 0 auto;background:#181818;padding:6px 0 calc(8px + env(safe-area-inset-bottom))}
+  #tip{padding:5px 14px 3px;font-size:13.5px;color:#ffd640;min-height:22px;text-align:center}
+  .row{display:flex;align-items:center;gap:6px;padding:3px 10px}
+  .row .lbl{flex:0 0 34px;font-size:12.5px;color:#999;text-align:right}
+  .chips{display:flex;gap:7px;overflow-x:auto;padding:3px 2px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+  .chips::-webkit-scrollbar{display:none}
+  .chip{flex:0 0 auto;min-height:42px;padding:8px 15px;border-radius:999px;border:1.5px solid #444;background:#242424;color:#eee;font-size:14.5px;cursor:pointer;white-space:nowrap}
+  .chip.active{background:#2f7cf6;border-color:#2f7cf6;color:#fff;font-weight:700}
+  #actionBar{display:flex;align-items:center;justify-content:space-between;padding:7px 26px 2px}
+  .sideBtn{width:52px;height:52px;border-radius:50%;border:1.5px solid #555;background:#242424;color:#fff;font-size:21px;cursor:pointer;display:flex;align-items:center;justify-content:center}
+  .sideBtn small{position:absolute;margin-top:66px;font-size:10.5px;color:#aaa}
+  #shootBtn{width:74px;height:74px;border-radius:50%;border:5px solid #fff;background:#2f7cf6;cursor:pointer;flex:0 0 auto}
+  #shootBtn:active{background:#1c5fd0}
+  #shootBtn:disabled{opacity:.35}
+  .sideWrap{display:flex;flex-direction:column;align-items:center;gap:2px;width:60px}
+  .sideWrap span{font-size:10.5px;color:#aaa}
+  /* result */
+  #result{position:fixed;inset:0;background:rgba(0,0,0,.94);display:none;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:18px;z-index:50}
+  #result img{max-width:100%;max-height:68dvh;border-radius:12px;box-shadow:0 8px 40px rgba(0,0,0,.7)}
+  #result .btns{display:flex;gap:12px;flex-wrap:wrap;justify-content:center}
+  #result p{margin:0;color:#bbb;font-size:13px;text-align:center;line-height:1.6}
+  @media (orientation:landscape) and (max-height:520px){
+    header{display:none}
+    .row{padding:1px 10px}.chip{min-height:36px;padding:5px 13px}
+    #shootBtn{width:60px;height:60px}
+    #tip{min-height:18px;padding:2px 14px 0}
+  }
+</style>
+</head>
+<body>
+<header><h1>📷 拍照輔助</h1><span>濾鏡 × 構圖提示</span></header>
+
+<div id="stage">
+  <video id="video" playsinline autoplay muted></video>
+  <img id="photo" alt="上傳的照片">
+  <div id="tint"></div>
+  <div id="vignette"></div>
+  <svg id="guides" viewBox="0 0 100 100" preserveAspectRatio="none"></svg>
+  <div id="marker"></div>
+
+  <div id="startPanel">
+    <div class="cam">📸</div>
+    <h2>選濾鏡、照著提示拍</h2>
+    <p>開啟相機後，下面可以選風格濾鏡、拍攝類型（人像／物品／風景）和人物位置，畫面會出現構圖提示，照著站、照著擺就好。</p>
+    <button class="bigBtn" id="startBtn">開啟相機</button>
+    <button class="bigBtn secondary" id="uploadBtn1">上傳照片套濾鏡</button>
+    <div id="errMsg"></div>
+  </div>
+</div>
+
+<div id="controls">
+  <div id="tip">先開啟相機，或上傳一張照片試試。</div>
+  <div class="row"><div class="lbl">類型</div><div class="chips" id="typeChips"></div></div>
+  <div class="row"><div class="lbl">濾鏡</div><div class="chips" id="filterChips"></div></div>
+  <div class="row"><div class="lbl">構圖</div><div class="chips" id="guideChips"></div></div>
+  <div class="row"><div class="lbl">位置</div><div class="chips" id="posChips"></div></div>
+  <div id="actionBar">
+    <div class="sideWrap"><button class="sideBtn" id="flipBtn" title="切換前後鏡頭">🔄</button><span>翻轉鏡頭</span></div>
+    <button id="shootBtn" title="拍照" disabled></button>
+    <div class="sideWrap"><button class="sideBtn" id="uploadBtn2" title="上傳照片">🖼️</button><span>上傳照片</span></div>
+  </div>
+</div>
+
+<input type="file" id="fileInput" accept="image/*" hidden>
+
+<div id="result">
+  <img id="resultImg" alt="拍好的照片">
+  <div class="btns">
+    <button class="bigBtn" id="downloadBtn">⬇️ 下載照片</button>
+    <button class="bigBtn secondary" id="retakeBtn">重拍</button>
+  </div>
+  <p>iPhone 若下載沒反應：長按上面的照片，選「儲存到照片」即可。</p>
+</div>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const video = $("video"), photo = $("photo"), guides = $("guides"), marker = $("marker");
+
+/* ---------------- 資料 ---------------- */
+const FILTERS = [
+  {name:"原圖", css:"none", tint:null, vig:0},
+  {name:"清新", css:"brightness(1.08) contrast(1.05) saturate(1.18) hue-rotate(-5deg)", tint:"rgba(120,220,180,.5)", vig:.25},
+  {name:"日系", css:"brightness(1.16) contrast(.88) saturate(.82) sepia(.14)", tint:"rgba(255,220,200,.45)", vig:.2},
+  {name:"復古", css:"sepia(.48) contrast(1.06) brightness(.95) saturate(.78)", tint:"rgba(210,150,80,.55)", vig:.85},
+  {name:"黑白", css:"grayscale(1) contrast(1.12) brightness(1.02)", tint:null, vig:.5},
+  {name:"暖陽", css:"sepia(.28) saturate(1.32) brightness(1.06) hue-rotate(-10deg)", tint:"rgba(255,170,60,.55)", vig:.45},
+  {name:"冷色", css:"hue-rotate(14deg) saturate(.88) brightness(1.03) contrast(1.06)", tint:"rgba(80,140,255,.5)", vig:.3},
+  {name:"鮮豔", css:"saturate(1.65) contrast(1.16) brightness(1.03)", tint:null, vig:.25},
+];
+const TYPES = [
+  {id:"portrait", name:"🧑 人像"},
+  {id:"object",   name:"🎁 物品"},
+  {id:"scenery",  name:"🏞️ 風景"},
+];
+const GUIDE_MODES = [
+  {id:"thirds", name:"三分法"},
+  {id:"center", name:"置中"},
+  {id:"diag",   name:"對角線"},
+  {id:"none",   name:"無格線"},
+];
+/* 位置：x/y = 標記中心（%），w/h = 標記大小（%），kind = 標記形狀 */
+const POSITIONS = {
+  portrait: [
+    {id:"half",  name:"置中半身", kind:"person", x:50, y:56, w:46, h:78, tip:"人物置中半身，頭頂上方留一點空間，眼睛對齊上三分線。"},
+    {id:"full",  name:"置中全身", kind:"person", x:50, y:52, w:34, h:92, tip:"全身入鏡，腳底貼近畫面下緣，頭頂不要切到。"},
+    {id:"bl",    name:"人物左下", kind:"person", x:27, y:62, w:40, h:68, tip:"人物放左下，右上留白給天空或背景，畫面更有呼吸感。"},
+    {id:"br",    name:"人物右下", kind:"person", x:73, y:62, w:40, h:68, tip:"人物放右下，左上留白，視線朝向留白方向更自然。"},
+    {id:"blankTL", name:"左上留白", kind:"person", x:70, y:64, w:40, h:64, tip:"左上留白放天空／招牌／文字，人物站在右下。"},
+    {id:"blankTR", name:"右上留白", kind:"person", x:30, y:64, w:40, h:64, tip:"右上留白放天空／招牌／文字，人物站在左下。"},
+  ],
+  object: [
+    {id:"c",  name:"置中",   kind:"box", x:50, y:50, w:52, h:52, tip:"物品置中、佔畫面一半左右，背景越乾淨越突出。"},
+    {id:"bl", name:"左下",   kind:"box", x:28, y:68, w:44, h:44, tip:"物品放左下，右上留白，可以放標題或讓畫面透氣。"},
+    {id:"br", name:"右下",   kind:"box", x:72, y:68, w:44, h:44, tip:"物品放右下，左上留白，適合之後加文字說明。"},
+    {id:"tl", name:"左上",   kind:"box", x:28, y:32, w:44, h:44, tip:"物品放左上，下方留給桌面或手部動作。"},
+    {id:"tr", name:"右上",   kind:"box", x:72, y:32, w:44, h:44, tip:"物品放右上，左下留白，畫面平衡不擁擠。"},
+  ],
+  scenery: [
+    {id:"hTop", name:"地平線上 1/3", kind:"horizon", y:33, tip:"地平線放上三分之一，地面佔多一點，適合草原、花海、道路。"},
+    {id:"hMid", name:"地平線置中",   kind:"horizon", y:50, tip:"地平線置中，適合有倒影的湖面或對稱構圖。"},
+    {id:"hBot", name:"地平線下 1/3", kind:"horizon", y:67, tip:"地平線放下三分之一，天空佔多一點，適合夕陽和雲彩。"},
+  ],
+};
+const TYPE_TIPS = {
+  portrait:"人像：注意背景不要有電線桿「長」在頭上，光線從側前方來最好。",
+  object:"物品：靠近一點拍、擦一下鏡頭，背景簡單物品就突出。",
+  scenery:"風景：先決定天空和地面誰佔多，手機拿穩、水平線不要歪。",
+};
+
+const state = {
+  filter: FILTERS[0], type: "portrait", guide: "thirds",
+  pos: POSITIONS.portrait[0], facing: "environment",
+  stream: null, mode: "none", /* none | camera | photo */
+  resultURL: null,
+};
+
+/* ---------------- chips ---------------- */
+function buildChips(el, items, getActive, onPick){
+  el.innerHTML = "";
+  items.forEach(it => {
+    const b = document.createElement("button");
+    b.className = "chip" + (getActive(it) ? " active" : "");
+    b.textContent = it.name;
+    b.onclick = () => { onPick(it); refresh(); };
+    el.appendChild(b);
+  });
+}
+function refresh(){
+  buildChips($("typeChips"), TYPES, t => t.id === state.type,
+    t => { state.type = t.id; state.pos = POSITIONS[t.id][0]; });
+  buildChips($("filterChips"), FILTERS, f => f === state.filter, f => state.filter = f);
+  buildChips($("guideChips"), GUIDE_MODES, g => g.id === state.guide, g => state.guide = g.id);
+  buildChips($("posChips"), POSITIONS[state.type], p => p === state.pos, p => state.pos = p);
+  applyFilter(); drawGuides(); drawMarker(); updateTip();
+}
+function updateTip(){
+  $("tip").textContent = state.mode === "none"
+    ? "先開啟相機，或上傳一張照片試試。"
+    : "💡 " + state.pos.tip;
+}
+
+/* ---------------- 濾鏡 ---------------- */
+function applyFilter(){
+  const f = state.filter;
+  video.style.filter = f.css;
+  photo.style.filter = f.css;
+  const tint = $("tint");
+  tint.style.background = f.tint || "transparent";
+  tint.style.opacity = f.tint ? "1" : "0";
+  $("vignette").style.opacity = f.vig;
+}
+
+/* ---------------- 構圖格線 ---------------- */
+function line(x1,y1,x2,y2,cls){
+  return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"${cls?` class="${cls}"`:""} vector-effect="non-scaling-stroke"/>`;
+}
+function drawGuides(){
+  let s = "";
+  if (state.guide === "thirds"){
+    s += line(33.3,0,33.3,100)+line(66.7,0,66.7,100)+line(0,33.3,100,33.3)+line(0,66.7,100,66.7);
+  } else if (state.guide === "center"){
+    s += line(50,0,50,100)+line(0,50,100,50);
+  } else if (state.guide === "diag"){
+    s += line(0,0,100,100)+line(100,0,0,100);
+  }
+  if (state.type === "scenery" && state.mode !== "none"){
+    s += line(0,state.pos.y,100,state.pos.y,"horizon");
+  }
+  guides.innerHTML = s;
+}
+
+/* ---------------- 人物/物品標記 ---------------- */
+const PERSON_SVG = `<svg viewBox="0 0 100 200" preserveAspectRatio="none">
+  <circle class="sil" cx="50" cy="26" r="19"/>
+  <path class="sil" d="M50 48 C34 48 22 58 20 78 L16 196 L38 196 L46 118 L50 196 L54 118 L62 196 L84 196 L80 78 C78 58 66 48 50 48 Z"/>
+</svg>`;
+const BOX_SVG = `<svg viewBox="0 0 100 100" preserveAspectRatio="none">
+  <rect class="box" x="3" y="3" width="94" height="94" rx="6"/>
+  <circle class="box" cx="50" cy="50" r="4"/>
+</svg>`;
+function drawMarker(){
+  const p = state.pos;
+  if (state.mode === "none" || p.kind === "horizon"){ marker.style.display = "none"; return; }
+  marker.style.display = "block";
+  marker.style.width  = p.w + "%";
+  marker.style.height = p.h + "%";
+  marker.style.left   = (p.x - p.w/2) + "%";
+  marker.style.top    = (p.y - p.h/2) + "%";
+  const label = p.kind === "person" ? "人物站這裡" : "物品放這裡";
+  marker.innerHTML = (p.kind === "person" ? PERSON_SVG : BOX_SVG) + `<div class="tag">${label}</div>`;
+}
+
+/* ---------------- 相機 ---------------- */
+async function startCamera(){
+  stopStream();
+  $("errMsg").style.display = "none";
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
+    showError("這個瀏覽器不支援相機功能。請用手機的 Safari（iPhone）或 Chrome（Android）開啟，並確認網址是 https 開頭。也可以先用「上傳照片套濾鏡」。");
+    return;
+  }
+  try{
+    state.stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: state.facing, width:{ideal:1920}, height:{ideal:1920} },
+      audio: false
+    });
+    video.srcObject = state.stream;
+    await video.play();
+    state.mode = "camera";
+    video.style.display = "block"; photo.style.display = "none";
+    video.classList.toggle("mirror", state.facing === "user");
+    $("startPanel").style.display = "none";
+    $("shootBtn").disabled = false;
+    refresh();
+  }catch(e){
+    showError("相機打不開，通常是沒有允許權限。請這樣做：<br>• iPhone：設定 → Safari → 相機 → 允許，再重新整理頁面。<br>• Android：點網址列旁的鎖頭圖示 → 權限 → 相機 → 允許。<br>也可以先用「上傳照片套濾鏡」試玩。");
+  }
+}
+function stopStream(){
+  if (state.stream){ state.stream.getTracks().forEach(t => t.stop()); state.stream = null; }
+}
+function showError(html){
+  const el = $("errMsg"); el.innerHTML = html; el.style.display = "block";
+  $("startPanel").style.display = "flex";
+}
+$("startBtn").onclick = startCamera;
+$("flipBtn").onclick = () => {
+  state.facing = state.facing === "environment" ? "user" : "environment";
+  if (state.mode === "camera") startCamera();
+  else { $("tip").textContent = "已切換為" + (state.facing === "user" ? "前" : "後") + "鏡頭，開啟相機後生效。"; }
+};
+
+/* ---------------- 上傳照片 ---------------- */
+const fileInput = $("fileInput");
+$("uploadBtn1").onclick = () => fileInput.click();
+$("uploadBtn2").onclick = () => fileInput.click();
+fileInput.onchange = () => {
+  const file = fileInput.files && fileInput.files[0];
+  if (!file) return;
+  const url = URL.createObjectURL(file);
+  photo.onload = () => {
+    stopStream();
+    state.mode = "photo";
+    photo.style.display = "block"; video.style.display = "none";
+    $("startPanel").style.display = "none";
+    $("shootBtn").disabled = false;
+    refresh();
+  };
+  photo.src = url;
+  fileInput.value = "";
+};
+
+/* ---------------- 拍照 ---------------- */
+$("shootBtn").onclick = () => {
+  const src = state.mode === "camera" ? video : photo;
+  const sw = state.mode === "camera" ? video.videoWidth : photo.naturalWidth;
+  const sh = state.mode === "camera" ? video.videoHeight : photo.naturalHeight;
+  if (!sw || !sh) return;
+  const canvas = document.createElement("canvas");
+  canvas.width = sw; canvas.height = sh;
+  const ctx = canvas.getContext("2d");
+  try{ ctx.filter = state.filter.css; }catch(e){}
+  if (state.mode === "camera" && state.facing === "user"){
+    ctx.translate(sw, 0); ctx.scale(-1, 1); /* 前鏡頭鏡像，與預覽一致 */
+  }
+  ctx.drawImage(src, 0, 0, sw, sh);
+  ctx.setTransform(1,0,0,1,0,0);
+  try{ ctx.filter = "none"; }catch(e){}
+  /* 色調疊加（與預覽的 soft-light 近似） */
+  if (state.filter.tint){
+    ctx.globalCompositeOperation = "soft-light";
+    ctx.fillStyle = state.filter.tint;
+    ctx.fillRect(0, 0, sw, sh);
+    ctx.globalCompositeOperation = "source-over";
+  }
+  /* 暗角 */
+  if (state.filter.vig > 0){
+    const r = Math.max(sw, sh) * 0.72;
+    const g = ctx.createRadialGradient(sw/2, sh/2, r*0.55, sw/2, sh/2, r);
+    g.addColorStop(0, "rgba(0,0,0,0)");
+    g.addColorStop(1, `rgba(0,0,0,${0.55 * state.filter.vig})`);
+    ctx.fillStyle = g; ctx.fillRect(0, 0, sw, sh);
+  }
+  canvas.toBlob(blob => {
+    if (state.resultURL) URL.revokeObjectURL(state.resultURL);
+    state.resultURL = URL.createObjectURL(blob);
+    $("resultImg").src = state.resultURL;
+    $("result").style.display = "flex";
+  }, "image/jpeg", 0.92);
+};
+$("retakeBtn").onclick = () => { $("result").style.display = "none"; };
+$("downloadBtn").onclick = () => {
+  if (!state.resultURL) return;
+  const a = document.createElement("a");
+  const d = new Date();
+  const pad = n => String(n).padStart(2, "0");
+  a.href = state.resultURL;
+  a.download = `photo-${d.getFullYear()}${pad(d.getMonth()+1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}.jpg`;
+  document.body.appendChild(a); a.click(); a.remove();
+};
+
+refresh();
+</script>
+</body>
+</html>
